@@ -1,0 +1,131 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller segno
+
+      - name: Source self test
+        run: python server.py --selftest
+
+      # ---------- Windows ----------
+      - name: Build Windows app
+        if: runner.os == 'Windows'
+        run: pyinstaller --noconfirm --onefile --windowed --name PhotoDrop --add-data "index.html;." app.py
+
+      - name: Self test the Windows app
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\PhotoDrop.exe -ArgumentList '--selftest' -Wait -PassThru
+          "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Run the Windows app, send a photo, take a screenshot
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $env:PHOTODROP_AUTOCLOSE = '40'
+          $app = Start-Process -FilePath dist\PhotoDrop.exe -PassThru
+          $key = $null
+          for ($i = 0; $i -lt 30 -and -not $key; $i++) {
+            Start-Sleep 1
+            $f = Join-Path $env:APPDATA 'PhotoDrop\key.txt'
+            if (Test-Path $f) { $key = (Get-Content $f -Raw).Trim() }
+          }
+          if (-not $key) { throw 'app never wrote its key' }
+          $ok = $false
+          for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
+            try {
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:8790/$key/upload?name=IMG_0001.jpg" -Method Post -Body ([byte[]](1..200)) -UseBasicParsing
+              $r.Content; $ok = $true
+            } catch { Start-Sleep 1 }
+          }
+          if (-not $ok) { throw 'upload to the running app failed' }
+          Start-Sleep 3
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\screenshot-windows.png")
+          Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+
+      - name: Package Windows app
+        if: runner.os == 'Windows'
+        run: Copy-Item dist\PhotoDrop.exe PhotoDrop-Windows.exe
+
+      # ---------- Mac ----------
+      - name: Build Mac app
+        if: runner.os == 'macOS'
+        run: pyinstaller --noconfirm --windowed --name "Photo Drop" --osx-bundle-identifier cloud.alienweb.photodrop --add-data "index.html:." app.py
+
+      - name: Self test the Mac app
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        run: '"dist/Photo Drop.app/Contents/MacOS/Photo Drop" --selftest'
+
+      - name: Run the Mac app, send a photo, take a screenshot
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          PHOTODROP_AUTOCLOSE=40 "dist/Photo Drop.app/Contents/MacOS/Photo Drop" &
+          KEYF="$HOME/Library/Application Support/PhotoDrop/key.txt"
+          for i in $(seq 30); do [ -s "$KEYF" ] && break; sleep 1; done
+          KEY=$(tr -d '\n' < "$KEYF")
+          for i in $(seq 20); do head -c 200 /dev/urandom | curl -sf --data-binary @- "http://127.0.0.1:8790/$KEY/upload?name=IMG_0001.jpg" && break; sleep 1; done
+          echo
+          sleep 3
+          screencapture -x screenshot-mac.png || true
+          kill %1 || true
+
+      - name: Package Mac app
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "dist/Photo Drop.app" PhotoDrop-Mac.zip
+
+      # ---------- Publish ----------
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photodrop-${{ runner.os }}
+          path: |
+            PhotoDrop-Windows.exe
+            PhotoDrop-Mac.zip
+            screenshot-*.png
+          if-no-files-found: warn
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in PhotoDrop-Windows.exe PhotoDrop-Mac.zip; do
+            [ -f "$f" ] && gh release upload "${{ github.event.release.tag_name }}" "$f" --clobber
+          done
