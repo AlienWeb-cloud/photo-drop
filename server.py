@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 HERE = Path(__file__).resolve().parent
 # Inside a PyInstaller build the page is unpacked next to the code in sys._MEIPASS.
@@ -237,8 +237,11 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         parts = [p for p in u.path.split("/") if p]
         if not parts or not secrets.compare_digest(parts[0].encode(), self.server.key.encode()):
-            if parts and parts[0] not in ("favicon.ico", "robots.txt") and not parts[0].startswith("apple-touch-icon"):
-                self.server.strike(self.client_address[0])
+            ip = self.client_address[0]
+            # This computer's own checks (a second copy asking the first) never count.
+            if parts and not is_loopback(ip) and parts[0] not in ("favicon.ico", "robots.txt") \
+                    and not parts[0].startswith("apple-touch-icon"):
+                self.server.strike(ip)
             return None, None
         return "/".join(parts[1:]), parse_qs(u.query)
 
@@ -288,19 +291,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(503, "busy, try again in a moment")
         try:
             # Hold the whole upload before saving, so a cut-off upload never leaves a file.
-            buf = bytearray(length)
-            view = memoryview(buf)
-            got = 0
+            # The buffer grows only as data really arrives: an announced size reserves nothing.
+            buf = bytearray()
             try:
-                while got < length:
-                    n = self.rfile.readinto(view[got:got + (1 << 20)])
-                    if not n:
+                while len(buf) < length:
+                    chunk = self.rfile.read(min(1 << 20, length - len(buf)))
+                    if not chunk:
                         break
-                    got += n
+                    buf += chunk
             except OSError:
                 return
-            finally:
-                view.release()
+            got = len(buf)
             if got != length:
                 return self.send(400, "upload cut short (%d of %d bytes)" % (got, length))
             if not looks_like_media(ext, bytes(buf[:16])):
@@ -386,7 +387,10 @@ class PhotoDropServer(ThreadingHTTPServer):
         return "http://%s:%d/%s/" % (host, self.server_address[1], self.key)
 
 
-def start(port, dest, key, bind="0.0.0.0", on_saved=None, tries=10):
+START_TRIES = 10
+
+
+def start(port, dest, key, bind="0.0.0.0", on_saved=None, tries=START_TRIES):
     """Start serving in a background thread. If the port is taken, try the next ones."""
     last = None
     for p in range(port, port + tries):

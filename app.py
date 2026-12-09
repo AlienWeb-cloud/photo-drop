@@ -167,8 +167,10 @@ def main():
     key = server.load_key(config_dir())
 
     # One copy at a time: if Photo Drop is already running, bring its window forward.
-    if server.ask_running_copy_to_show(port, key):
-        return
+    # Check every port start() may have moved to when the first one was busy.
+    for p in range(port, port + server.START_TRIES):
+        if server.ask_running_copy_to_show(p, key):
+            return
 
     folder = Path(settings.get("folder") or default_folder())
     if not folder_ok(folder):
