@@ -26,7 +26,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install build tools
-        run: python -m pip install --upgrade pip pyinstaller segno
+        run: python -m pip install --upgrade pip "pyinstaller==6.22.3" "segno==1.6.6"
+
+      - name: Install Mac menu-bar support
+        if: runner.os == 'macOS'
+        run: python -m pip install pyobjc-framework-Cocoa
 
       - name: Source self test
         run: python server.py --selftest
@@ -45,36 +49,46 @@ jobs:
           "exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
 
-      - name: Run the Windows app, send a photo, take a screenshot
+      - name: Run the Windows app, open the page, send a photo, check it landed
         if: runner.os == 'Windows'
-        continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 4
         shell: pwsh
         run: |
-          $env:PHOTODROP_AUTOCLOSE = '40'
+          $env:PHOTODROP_AUTOCLOSE = '60'
           $app = Start-Process -FilePath dist\PhotoDrop.exe -PassThru
           $key = $null
-          for ($i = 0; $i -lt 30 -and -not $key; $i++) {
+          for ($i = 0; $i -lt 40 -and -not $key; $i++) {
             Start-Sleep 1
             $f = Join-Path $env:APPDATA 'PhotoDrop\key.txt'
             if (Test-Path $f) { $key = (Get-Content $f -Raw).Trim() }
           }
           if (-not $key) { throw 'app never wrote its key' }
+          $base = "http://127.0.0.1:8790/$key/"
           $ok = $false
-          for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
-            try {
-              $r = Invoke-WebRequest -Uri "http://127.0.0.1:8790/$key/upload?name=IMG_0001.jpg" -Method Post -Body ([byte[]](1..200)) -UseBasicParsing
-              $r.Content; $ok = $true
-            } catch { Start-Sleep 1 }
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            try { $null = Invoke-WebRequest -Uri $base -UseBasicParsing; $ok = $true } catch { Start-Sleep 1 }
           }
-          if (-not $ok) { throw 'upload to the running app failed' }
+          if (-not $ok) { throw 'page did not load from the running app' }
+          $r = Invoke-WebRequest -Uri ($base + 'upload?name=IMG_0001.jpg') -Method Post -Body ([byte[]](@(0xFF,0xD8,0xFF,0xE0) + (1..200))) -UseBasicParsing
+          $r.Content
+          $dl = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+          $saved = Get-ChildItem $dl -Filter '*IMG_0001.jpg'
+          if (-not $saved) { throw "photo not found in $dl" }
+          "landed: $($saved.FullName)"
+          # A second copy must hand over to the first and exit, not start another server.
+          $second = Start-Process -FilePath dist\PhotoDrop.exe -PassThru
+          if (-not $second.WaitForExit(30000)) { throw 'second copy did not exit' }
+          "second copy exited"
           Start-Sleep 3
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\screenshot-windows.png")
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\screenshot-windows.png")
+          } catch { "screenshot failed: $_" }
+          if ($app.HasExited) { throw 'the app closed by itself' }
           Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
 
       - name: Package Windows app
@@ -91,20 +105,31 @@ jobs:
         timeout-minutes: 3
         run: '"dist/Photo Drop.app/Contents/MacOS/Photo Drop" --selftest'
 
-      - name: Run the Mac app, send a photo, take a screenshot
+      - name: Run the Mac app, open the page, send a photo, check it landed
         if: runner.os == 'macOS'
-        continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
-          PHOTODROP_AUTOCLOSE=40 "dist/Photo Drop.app/Contents/MacOS/Photo Drop" &
+          APPBIN="dist/Photo Drop.app/Contents/MacOS/Photo Drop"
+          PHOTODROP_AUTOCLOSE=60 "$APPBIN" > app-mac.log 2>&1 &
+          APP_PID=$!
           KEYF="$HOME/Library/Application Support/PhotoDrop/key.txt"
-          for i in $(seq 30); do [ -s "$KEYF" ] && break; sleep 1; done
+          for i in $(seq 40); do [ -s "$KEYF" ] && break; sleep 1; done
           KEY=$(tr -d '\n' < "$KEYF")
-          for i in $(seq 20); do head -c 200 /dev/urandom | curl -sf --data-binary @- "http://127.0.0.1:8790/$KEY/upload?name=IMG_0001.jpg" && break; sleep 1; done
+          BASE="http://127.0.0.1:8790/$KEY/"
+          for i in $(seq 30); do curl -sf "$BASE" > /dev/null && break; sleep 1; done
+          curl -sf "$BASE" | grep -q "Take photo"
+          { printf '\377\330\377\340'; head -c 200 /dev/urandom; } | curl -sf --data-binary @- "${BASE}upload?name=IMG_0001.jpg"
           echo
+          ls "$HOME"/Downloads/*IMG_0001.jpg
+          # A second copy must hand over to the first and exit, not start another server.
+          ( "$APPBIN" > second.log 2>&1 & S=$!; for i in $(seq 30); do kill -0 $S 2>/dev/null || exit 0; sleep 1; done; echo "second copy did not exit"; kill $S; exit 1 )
+          echo "second copy exited"
           sleep 3
-          screencapture -x screenshot-mac.png || true
-          kill %1 || true
+          screencapture -x screenshot-mac.png || echo "screenshot failed"
+          kill -0 $APP_PID || { echo "the app closed by itself"; cat app-mac.log; exit 1; }
+          kill $APP_PID || true
+          echo "--- app log:"; cat app-mac.log
+          grep -q "menu bar icon ready" app-mac.log || { echo "MENU BAR ICON MISSING"; exit 1; }
 
       - name: Package Mac app
         if: runner.os == 'macOS'
