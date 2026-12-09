@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -127,5 +127,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for f in PhotoDrop-Windows.exe PhotoDrop-Mac.zip; do
-            [ -f "$f" ] && gh release upload "${{ github.event.release.tag_name }}" "$f" --clobber
+            if [ -f "$f" ]; then
+              gh release upload "${{ github.event.release.tag_name }}" "$f" --clobber
+            fi
           done
