@@ -91,7 +91,7 @@ def main():
 
     root = tk.Tk()
     root.title(APP)
-    root.minsize(380, 560)
+    root.minsize(400, 680)
     BG, FG, MUTED, BLUE = "#ffffff", "#111111", "#666666", "#2563eb"
     root.configure(bg=BG, padx=20, pady=16)
 
@@ -169,7 +169,7 @@ def main():
     tk.Button(fbtns, text="Open folder", command=lambda: open_folder(srv.dest)).pack(side="left", expand=True, fill="x")
 
     tk.Label(root, text="Received", font=("Helvetica", 11), bg=BG, fg=MUTED, anchor="w").pack(fill="x")
-    received = tk.Listbox(root, height=8, font=("Helvetica", 12), relief="flat", bg="#f7f7f7",
+    received = tk.Listbox(root, height=6, font=("Helvetica", 12), relief="flat", bg="#f7f7f7",
                           fg=FG, activestyle="none", highlightthickness=0)
     received.pack(fill="both", expand=True)
 

@@ -32,7 +32,7 @@ Files are saved as `20261210-003513-IMG_2865.jpeg` (date, time, then the phone's
 The downloads are not signed with a paid developer certificate yet, so the computer asks once:
 
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**. Then, when the firewall asks, tick **Private networks** and **Allow**.
-- **Mac:** unzip, move **Photo Drop** to Applications, then **right-click → Open → Open**. If the Mac firewall is on, click **Allow** when it asks about incoming connections. When the first photo arrives the Mac asks to let Photo Drop use your Downloads folder: click **Allow**.
+- **Mac:** unzip, move **Photo Drop** to Applications, then **right-click → Open → Open**. When it asks *"Allow Photo Drop to find devices on local networks?"* click **Allow**, or the phone can't reach it. If the Mac firewall is on, click **Allow** when it asks about incoming connections. When the first photo arrives the Mac asks to let Photo Drop use your Downloads folder: click **Allow**.
 
 ## If the phone can't load the page
 
