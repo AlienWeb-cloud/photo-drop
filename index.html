@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Drop</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.4 -apple-system, system-ui, sans-serif; background: #111; color: #fff;
+         min-height: 100vh; display: flex; flex-direction: column; padding: 20px; gap: 14px; }
+  label { display: flex; align-items: center; justify-content: center; border-radius: 18px;
+          font-size: 24px; font-weight: 700; cursor: pointer; user-select: none; }
+  .cam { background: #2563eb; flex: 1; min-height: 38vh; }
+  .gal { background: #333; min-height: 96px; font-size: 20px; }
+  label:active { opacity: .8; }
+  input { display: none; }
+  #list { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; background: #1d1d1d; border-radius: 12px; padding: 8px; }
+  .row img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: #333; flex: none; }
+  .row span { overflow-wrap: anywhere; }
+  .ok { color: #4ade80; } .bad { color: #f87171; }
+</style>
+</head>
+<body>
+  <label class="cam">📷 Take photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
+  <label class="gal">🖼 From gallery<input id="gal" type="file" accept="image/*,video/*" multiple></label>
+  <div id="list"></div>
+<script>
+const list = document.getElementById('list');
+let queue = Promise.resolve();
+
+function extFor(file) {
+  const m = /\.[A-Za-z0-9]+$/.exec(file.name || '');
+  if (m) return file.name;
+  const t = (file.type || '').split('/')[1] || 'jpg';
+  return 'photo.' + (t === 'jpeg' ? 'jpg' : t);
+}
+
+function send(file) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const img = document.createElement('img');
+  if ((file.type || '').startsWith('image/')) img.src = URL.createObjectURL(file);
+  const msg = document.createElement('span');
+  msg.textContent = 'Sending…';
+  row.append(img, msg);
+  list.prepend(row);
+  return fetch('upload?name=' + encodeURIComponent(extFor(file)), { method: 'POST', body: file })
+    .then(async r => {
+      const t = await r.text();
+      if (!r.ok) throw new Error(t);
+      msg.textContent = '✓ Saved ' + t.split(' ')[1];
+      msg.className = 'ok';
+    })
+    .catch(e => { msg.textContent = '✗ ' + (e.message || 'failed'); msg.className = 'bad'; });
+}
+
+for (const id of ['cam', 'gal']) {
+  const input = document.getElementById(id);
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files);
+    input.value = '';
+    for (const f of files) queue = queue.then(() => send(f));
+  });
+}
+</script>
+</body>
+</html>
