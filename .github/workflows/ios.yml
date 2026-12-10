@@ -68,8 +68,16 @@ jobs:
           xcodebuild build-for-testing -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
             -derivedDataPath build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | tail -20
           APP="build/Build/Products/Debug-iphonesimulator/Photo Drop.app"
-          codesign -d --entitlements - "$APP/PlugIns/PhotoDropShare.appex" 2>&1 | grep -q group.au.com.alienwebdesign.photodrop \
-            || { echo "Share extension built WITHOUT the app group"; codesign -d --entitlements - "$APP/PlugIns/PhotoDropShare.appex"; exit 1; }
+          # Simulator builds carry entitlements in the binary's __TEXT,__entitlements section, not
+          # in the code signature, so read the binary.
+          # (Not a plain grep of the binary: the group name is also a string literal in the code.)
+          for b in "$APP/Photo Drop" "$APP/PlugIns/PhotoDropShare.appex/PhotoDropShare"; do
+            rm -f "$RUNNER_TEMP/ent.plist"
+            xcrun segedit "$b" -extract __TEXT __entitlements "$RUNNER_TEMP/ent.plist" || true
+            grep -q group.au.com.alienwebdesign.photodrop "$RUNNER_TEMP/ent.plist" 2>/dev/null \
+              || { echo "$b built WITHOUT the app group"; cat "$RUNNER_TEMP/ent.plist" 2>/dev/null; exit 1; }
+            echo "app group present: $b"
+          done
 
       - name: First-run screen (no link yet)
         working-directory: ios
