@@ -59,12 +59,17 @@ jobs:
           xcodebuild build -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination 'generic/platform=iOS' \
             -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO | tail -20
 
+      # Ad-hoc signed (no Apple account) so the app-group entitlement is applied: the Share
+      # extension reads the link the app saved only through that shared group.
       - name: Build the app and tests for the simulator
         working-directory: ios
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tail -20
+            -derivedDataPath build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | tail -20
+          APP="build/Build/Products/Debug-iphonesimulator/Photo Drop.app"
+          codesign -d --entitlements - "$APP/PlugIns/PhotoDropShare.appex" 2>&1 | grep -q group.au.com.alienwebdesign.photodrop \
+            || { echo "Share extension built WITHOUT the app group"; codesign -d --entitlements - "$APP/PlugIns/PhotoDropShare.appex"; exit 1; }
 
       - name: First-run screen (no link yet)
         working-directory: ios

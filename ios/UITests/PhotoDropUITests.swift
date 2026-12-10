@@ -82,6 +82,10 @@ final class PhotoDropUITests: XCTestCase {
         }
         XCTAssertTrue(target.exists, "Photo Drop is not in the share sheet")
         centre(target).tap()
+        sleep(3)
+        shot("share-opened")
+        XCTAssertFalse(photos.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Open the Photo Drop app once'")).firstMatch.exists,
+                       "the Share extension cannot see the link the app saved (app group)")
 
         // The extension shows the item, sends it and closes by itself.
         let sent = photos.staticTexts["All sent to your computer."]
