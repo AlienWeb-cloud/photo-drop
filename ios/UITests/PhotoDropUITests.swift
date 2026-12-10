@@ -45,8 +45,12 @@ final class PhotoDropUITests: XCTestCase {
         // Keep going until no such button is left (it may still be animating in, so tap its centre).
         let grid = photos.images.matching(identifier: "PXGGridLayout-Info")
         var clear = 0
+        // System alerts (Photos asking to send notifications) belong to SpringBoard, not Photos.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for _ in 0..<12 where clear < 2 {
-            if let b = ["Continue", "Not Now", "OK"].map({ photos.buttons[$0] }).first(where: { $0.waitForExistence(timeout: 2) }) {
+            let candidates = ["Continue", "Not Now", "OK"].map { photos.buttons[$0] }
+                + ["Don\u{2019}t Allow", "Don't Allow"].map { springboard.buttons[$0] }
+            if let b = candidates.first(where: { $0.waitForExistence(timeout: 1) }) {
                 b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 clear = 0
                 sleep(1)

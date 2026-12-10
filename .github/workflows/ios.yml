@@ -104,7 +104,7 @@ jobs:
           ls -la "$RUNNER_TEMP/drop"
           cat "$RUNNER_TEMP/server.log"
           ls "$RUNNER_TEMP/drop" | grep -q 'ci-iphone-app.jpg$'
-          ls "$RUNNER_TEMP/drop" | grep -q 'ci-share-sheet.jpg$'
+          ls "$RUNNER_TEMP/drop" | grep -q -E 'ci-share-sheet\.jpe?g$'
           if ls "$RUNNER_TEMP/drop" | grep -q 'fake.jpg'; then echo "a fake photo was saved"; exit 1; fi
           file "$RUNNER_TEMP/drop/"*ci-iphone-app.jpg | grep -q JPEG
           # New since the photo went into Photos, minus the unit tests' own ci-* uploads.

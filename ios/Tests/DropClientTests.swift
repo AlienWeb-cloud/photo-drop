@@ -74,9 +74,10 @@ final class DropClientTests: XCTestCase {
         // "JPEG image.jpeg"). Set it the way Photos does.
         provider.suggestedName = "ci-share-sheet"
         let file = try await ItemLoader.load(provider)
-        XCTAssertEqual(file.name, "ci-share-sheet.jpg")
+        // The sharing app's name is kept; iOS may hand the JPEG over as .jpeg or .jpg.
+        XCTAssertTrue(["ci-share-sheet.jpg", "ci-share-sheet.jpeg"].contains(file.name), file.name)
         let saved = try await DropClient(base: link).upload(file: file.url, name: file.name) { _ in }
-        XCTAssertTrue(saved.hasSuffix("ci-share-sheet.jpg"), saved)
+        XCTAssertTrue(saved.hasSuffix(file.name), saved)
     }
 
     func testLiveRefusesNonPhoto() async throws {
