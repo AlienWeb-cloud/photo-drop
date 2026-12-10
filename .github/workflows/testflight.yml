@@ -42,6 +42,26 @@ jobs:
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           chmod 600 ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          # Fingerprint only (never the key): compare with the Mac's copy if signing fails.
+          shasum -a 256 ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 | cut -c1-16
+          head -1 ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 | grep -q "BEGIN PRIVATE KEY" || { echo "key file is not a .p8"; exit 1; }
+          # One real API call with the key, so a refused key fails here and not inside the export.
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+          python3 - <<'EOF'
+          import os, time, json, urllib.request, urllib.error, jwt
+          kid, iss = os.environ["ASC_KEY_ID"], os.environ["ASC_ISSUER_ID"]
+          key = open(os.path.expanduser("~/.appstoreconnect/private_keys/AuthKey_%s.p8" % kid)).read()
+          now = int(time.time())
+          tok = jwt.encode({"iss": iss, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, key,
+                           algorithm="ES256", headers={"kid": kid, "typ": "JWT"})
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/bundleIds?filter[identifier]=au.com.alienwebdesign.photodrop",
+                                       headers={"Authorization": "Bearer " + tok})
+          try:
+              d = json.load(urllib.request.urlopen(req, timeout=30))
+              print("API key works; bundle IDs seen:", [b["attributes"]["identifier"] for b in d["data"]])
+          except urllib.error.HTTPError as e:
+              raise SystemExit("API key refused: HTTP %s" % e.code)
+          EOF
 
       # 1. Archive unsigned. 2. Sign the extension and the app ad hoc WITH their entitlements,
       # so the export keeps the app group (a plain unsigned archive exports without it).
