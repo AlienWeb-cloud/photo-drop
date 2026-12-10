@@ -1,0 +1,105 @@
+name: TestFlight
+
+# Started by hand only (Actions -> TestFlight -> Run workflow). Builds the iPhone app, signs it
+# with Apple's cloud-managed distribution certificate through the App Store Connect API key,
+# checks the signed app carries the app group, and uploads it to TestFlight.
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to TestFlight (off = build and check only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ARCHIVE: ${{ runner.temp }}/PhotoDrop.xcarchive
+      EXPORT: ${{ runner.temp }}/export
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools and project
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          cd ios && xcodegen generate
+
+      - name: API key (removed again at the end)
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$TEAM_ID" ] || { echo "secrets missing"; exit 1; }
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          chmod 600 ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+
+      # 1. Archive unsigned. 2. Sign the extension and the app ad hoc WITH their entitlements,
+      # so the export keeps the app group (a plain unsigned archive exports without it).
+      - name: Archive (unsigned) and re-sign with entitlements
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild archive -project PhotoDrop.xcodeproj -scheme PhotoDrop -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tail -5
+          APP="$ARCHIVE/Products/Applications/Photo Drop.app"
+          codesign -f -s - --entitlements ShareExtension/PhotoDropShare.entitlements "$APP/PlugIns/PhotoDropShare.appex"
+          codesign -f -s - --entitlements App/PhotoDrop.entitlements "$APP"
+          /usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist"
+
+      - name: Export signed for App Store Connect
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          # Apple's rsync, not Homebrew's: Homebrew rsync breaks the IPA packager.
+          env PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePath "$ARCHIVE" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$EXPORT" -allowProvisioningUpdates \
+            -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -30
+          ls -la "$EXPORT"
+
+      - name: Check the signed app (identity, entitlements, app group in both parts)
+        run: |
+          IPA=$(ls "$EXPORT"/*.ipa)
+          mkdir -p "$RUNNER_TEMP/ipa" && cd "$RUNNER_TEMP/ipa" && unzip -q "$IPA"
+          APP="$RUNNER_TEMP/ipa/Payload/Photo Drop.app"
+          codesign -dvvv "$APP" 2>&1 | grep -E "Authority|TeamIdentifier"
+          codesign -dvvv "$APP" 2>&1 | grep -q "Authority=Apple Distribution" || { echo "not signed for distribution"; exit 1; }
+          for p in "$APP" "$APP/PlugIns/PhotoDropShare.appex"; do
+            echo "== $p"
+            codesign -d --entitlements - --xml "$p" 2>/dev/null | plutil -p - | tee "$RUNNER_TEMP/ent.txt"
+            grep -q group.au.com.alienwebdesign.photodrop "$RUNNER_TEMP/ent.txt" || { echo "APP GROUP MISSING in $p"; exit 1; }
+          done
+
+      - name: Upload to TestFlight
+        if: ${{ inputs.upload }}
+        run: |
+          set -o pipefail
+          IPA=$(ls "$EXPORT"/*.ipa)
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log" | tail -20
+          grep -q -E "UPLOAD SUCCEEDED|No errors uploading" "$RUNNER_TEMP/upload.log" || { echo "upload did not succeed"; exit 1; }
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
