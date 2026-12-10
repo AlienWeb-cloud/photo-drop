@@ -103,7 +103,8 @@ jobs:
             -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -30 \
             || { echo "--- Xcode distribution log, error lines only:"; \
-                 grep -h -i -E "error|fail|denied|forbidden|401|403" /var/folders/*/*/T/*.xcdistributionlogs/*.log 2>/dev/null | grep -v -i -E "token|bearer|authorization:" | head -40; exit 1; }
+                 grep -h -i -E "authenticat|unauthori|forbidden|401|403|cloud|permission|role|not allowed" /var/folders/*/*/T/*.xcdistributionlogs/*.log 2>/dev/null \
+                   | grep -v -i -E "token|bearer|authorization:|cookie" | cut -c1-400 | sort -u | head -40; exit 1; }
           ls -la "$EXPORT"
 
       - name: Check the signed app (identity, entitlements, app group in both parts)
