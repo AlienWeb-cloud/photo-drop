@@ -2,7 +2,7 @@ name: TestFlight
 
 # Started by hand only (Actions -> TestFlight -> Run workflow). Builds the iPhone app, signs it
 # with Apple's cloud-managed distribution certificate through the App Store Connect API key,
-# checks the signed app carries the app group, and uploads it to TestFlight.
+# checks the signed app carries the shared keychain group, and uploads it to TestFlight.
 on:
   workflow_dispatch:
     inputs:
@@ -73,7 +73,7 @@ jobs:
           EOF
 
       # 1. Archive unsigned. 2. Sign the extension and the app ad hoc WITH their entitlements,
-      # so the export keeps the app group (a plain unsigned archive exports without it).
+      # so the export keeps the shared keychain group (a plain unsigned archive exports without it).
       - name: Archive (unsigned) and re-sign with entitlements
         working-directory: ios
         run: |
@@ -87,8 +87,12 @@ jobs:
             codesign -f -s - "$APP/PlugIns/PhotoDropShare.appex"
             codesign -f -s - "$APP"
           else
-            codesign -f -s - --entitlements ShareExtension/PhotoDropShare.entitlements "$APP/PlugIns/PhotoDropShare.appex"
-            codesign -f -s - --entitlements App/PhotoDrop.entitlements "$APP"
+            # The entitlements files say $(AppIdentifierPrefix); codesign does not expand it.
+            sed "s/\$(AppIdentifierPrefix)/$TEAM_ID./" ShareExtension/PhotoDropShare.entitlements > "$RUNNER_TEMP/share.entitlements"
+            sed "s/\$(AppIdentifierPrefix)/$TEAM_ID./" App/PhotoDrop.entitlements > "$RUNNER_TEMP/app.entitlements"
+            grep -q "AppIdentifierPrefix" "$RUNNER_TEMP/app.entitlements" && { echo "prefix not expanded"; exit 1; }
+            codesign -f -s - --entitlements "$RUNNER_TEMP/share.entitlements" "$APP/PlugIns/PhotoDropShare.appex"
+            codesign -f -s - --entitlements "$RUNNER_TEMP/app.entitlements" "$APP"
           fi
           /usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist"
 
@@ -117,7 +121,7 @@ jobs:
                    | grep -v -i -E "token|bearer|authorization:|cookie" | cut -c1-400 | sort -u | head -40; exit 1; }
           ls -la "$EXPORT"
 
-      - name: Check the signed app (identity, entitlements, app group in both parts)
+      - name: Check the signed app (identity, shared keychain group in both parts)
         if: ${{ !inputs.probe_no_entitlements }}
         run: |
           IPA=$(ls "$EXPORT"/*.ipa)
@@ -128,7 +132,7 @@ jobs:
           for p in "$APP" "$APP/PlugIns/PhotoDropShare.appex"; do
             echo "== $p"
             codesign -d --entitlements - --xml "$p" 2>/dev/null | plutil -p - | tee "$RUNNER_TEMP/ent.txt"
-            grep -q group.au.com.alienwebdesign.photodrop "$RUNNER_TEMP/ent.txt" || { echo "APP GROUP MISSING in $p"; exit 1; }
+            grep -q "$TEAM_ID.au.com.alienwebdesign.photodrop.shared" "$RUNNER_TEMP/ent.txt" || { echo "SHARED KEYCHAIN GROUP MISSING in $p"; exit 1; }
           done
 
       - name: Upload to TestFlight

@@ -1,17 +1,40 @@
 import Foundation
+import Security
 import UniformTypeIdentifiers
 
-/// The computer's Photo Drop link, kept in the shared app group so the Share extension
-/// sees the same link the app saved.
+/// The computer's Photo Drop link, kept in a keychain item that the app and the Share
+/// extension share. Both carry the same keychain-access-groups entitlement
+/// ("<TeamID>.au.com.alienwebdesign.photodrop.shared"), and it is the first (default)
+/// group, so the item is written there and found there without naming the team.
+/// (Keychain sharing inside one team needs no setup on the Apple account; an App Group did.)
 enum DropConfig {
-    static let appGroup = "group.au.com.alienwebdesign.photodrop"
-    private static let key = "dropLink"
+    private static let service = "au.com.alienwebdesign.photodrop"
+    private static let account = "dropLink"
 
-    static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
 
     static var link: URL? {
-        get { defaults.string(forKey: key).flatMap(normalise) }
-        set { defaults.set(newValue?.absoluteString, forKey: key) }
+        get {
+            var q = query
+            q[kSecReturnData as String] = true
+            q[kSecMatchLimit as String] = kSecMatchLimitOne
+            var out: CFTypeRef?
+            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+                  let data = out as? Data else { return nil }
+            return normalise(String(decoding: data, as: UTF8.self))
+        }
+        set {
+            SecItemDelete(query as CFDictionary)
+            guard let value = newValue?.absoluteString else { return }
+            var q = query
+            q[kSecValueData as String] = Data(value.utf8)
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            SecItemAdd(q as CFDictionary, nil)
+        }
     }
 
     /// Accept what the computer shows ("http://192.168.3.250:8790/AbCd/"), with or without

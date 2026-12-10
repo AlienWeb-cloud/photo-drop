@@ -74,9 +74,9 @@ jobs:
           for b in "$APP/Photo Drop" "$APP/PlugIns/PhotoDropShare.appex/PhotoDropShare"; do
             rm -f "$RUNNER_TEMP/ent.plist"
             xcrun segedit "$b" -extract __TEXT __entitlements "$RUNNER_TEMP/ent.plist" || true
-            grep -q group.au.com.alienwebdesign.photodrop "$RUNNER_TEMP/ent.plist" 2>/dev/null \
-              || { echo "$b built WITHOUT the app group"; cat "$RUNNER_TEMP/ent.plist" 2>/dev/null; exit 1; }
-            echo "app group present: $b"
+            grep -q "au.com.alienwebdesign.photodrop.shared" "$RUNNER_TEMP/ent.plist" 2>/dev/null \
+              || { echo "$b built WITHOUT the shared keychain group"; cat "$RUNNER_TEMP/ent.plist" 2>/dev/null; exit 1; }
+            echo "shared keychain group present: $b"
           done
 
       - name: First-run screen (no link yet)

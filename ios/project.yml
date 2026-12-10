@@ -51,7 +51,8 @@ targets:
     entitlements:
       path: App/PhotoDrop.entitlements
       properties:
-        com.apple.security.application-groups: [group.au.com.alienwebdesign.photodrop]
+        # Shared keychain (no App Group: an API key cannot create one on the account).
+        keychain-access-groups: ["$(AppIdentifierPrefix)au.com.alienwebdesign.photodrop.shared"]
     info:
       path: App/Info.plist
       properties:
@@ -126,7 +127,8 @@ targets:
     entitlements:
       path: ShareExtension/PhotoDropShare.entitlements
       properties:
-        com.apple.security.application-groups: [group.au.com.alienwebdesign.photodrop]
+        # Shared keychain (no App Group: an API key cannot create one on the account).
+        keychain-access-groups: ["$(AppIdentifierPrefix)au.com.alienwebdesign.photodrop.shared"]
     info:
       path: ShareExtension/Info.plist
       properties:
