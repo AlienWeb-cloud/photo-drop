@@ -59,25 +59,14 @@ jobs:
           xcodebuild build -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination 'generic/platform=iOS' \
             -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO | tail -20
 
-      - name: Unit tests + live round trip to the server (app code and Share extension path)
+      - name: Build the app and tests for the simulator
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild test -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO TEST_RUNNER_PHOTODROP_LINK="$LINK" 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "Test Case|Executed|error:|TEST " | tail -40
-          if grep -E "Test Case .* skipped" "$RUNNER_TEMP/test.log"; then echo "a live test was SKIPPED (no link reached the tests)"; exit 1; fi
-          grep -E "Test Case .*testLivePingAndUpload.* passed" "$RUNNER_TEMP/test.log"
+          xcodebuild build-for-testing -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tail -20
 
-      - name: The photos really landed on the computer
-        run: |
-          ls -la "$RUNNER_TEMP/drop"
-          cat "$RUNNER_TEMP/server.log"
-          ls "$RUNNER_TEMP/drop" | grep -q 'ci-iphone-app.jpg$'
-          ls "$RUNNER_TEMP/drop" | grep -q 'ci-share-sheet.jpg$'
-          if ls "$RUNNER_TEMP/drop" | grep -q 'fake.jpg'; then echo "a fake photo was saved"; exit 1; fi
-          file "$RUNNER_TEMP/drop/"*ci-iphone-app.jpg | grep -q JPEG
-
-      - name: Run the app and take screenshots
+      - name: First-run screen (no link yet)
         working-directory: ios
         run: |
           APP="build/Build/Products/Debug-iphonesimulator/Photo Drop.app"
@@ -89,9 +78,45 @@ jobs:
           sleep 8
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/1-setup.png"
           xcrun simctl terminate "$UDID" au.com.alienwebdesign.photodrop
-          xcrun simctl launch "$UDID" au.com.alienwebdesign.photodrop -dropLink "$LINK"
-          sleep 8
-          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/2-connected.png"
+
+      - name: Put a photo in the simulator's Photos library
+        run: |
+          sips -s format jpeg ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png --out "$RUNNER_TEMP/share-me.jpg"
+          xcrun simctl addmedia "$UDID" "$RUNNER_TEMP/share-me.jpg"
+          ls "$RUNNER_TEMP/drop" > "$RUNNER_TEMP/before.txt"
+
+      - name: Unit tests, live uploads, the real app and the Photos share sheet
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
+            -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            TEST_RUNNER_PHOTODROP_LINK="$LINK" 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "Test Case|Executed|error:|TEST " | tail -60
+          if grep -E "Test Case .* skipped" "$RUNNER_TEMP/test.log"; then echo "a live test was SKIPPED (no link reached the tests)"; exit 1; fi
+          for t in testLivePingAndUpload testLiveShareSheetPath testLiveRefusesNonPhoto testLiveWrongKeyIsRefused test1AppConnects test2ShareFromPhotos; do
+            grep -E "Test Case .*$t.* passed" "$RUNNER_TEMP/test.log" || { echo "MISSING PASS: $t"; exit 1; }
+          done
+
+      - name: The photos really landed on the computer
+        run: |
+          ls -la "$RUNNER_TEMP/drop"
+          cat "$RUNNER_TEMP/server.log"
+          ls "$RUNNER_TEMP/drop" | grep -q 'ci-iphone-app.jpg$'
+          ls "$RUNNER_TEMP/drop" | grep -q 'ci-share-sheet.jpg$'
+          if ls "$RUNNER_TEMP/drop" | grep -q 'fake.jpg'; then echo "a fake photo was saved"; exit 1; fi
+          file "$RUNNER_TEMP/drop/"*ci-iphone-app.jpg | grep -q JPEG
+          # New since the photo went into Photos, minus the unit tests' own ci-* uploads.
+          ls "$RUNNER_TEMP/drop" | grep -v -x -F -f "$RUNNER_TEMP/before.txt" | grep -v -E 'ci-(iphone-app|share-sheet)' > "$RUNNER_TEMP/from-photos.txt" || true
+          echo "From the Photos share sheet:"; cat "$RUNNER_TEMP/from-photos.txt"
+          [ -s "$RUNNER_TEMP/from-photos.txt" ] || { echo "the photo shared from Photos never arrived"; exit 1; }
+          grep -E "SAVED .*\.(jpe?g|heic|png)" "$RUNNER_TEMP/server.log" | tail -3
+
+      - name: Screenshots from the UI tests
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tests.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+          ls -la "$RUNNER_TEMP/shots"
 
       - uses: actions/upload-artifact@v4
         if: always()

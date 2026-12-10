@@ -125,12 +125,29 @@ struct QRScannerView: UIViewControllerRepresentable {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.backgroundColor = .black
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized:
+                configure()
+            case .notDetermined:
+                AVCaptureDevice.requestAccess(for: .video) { ok in
+                    DispatchQueue.main.async { ok ? self.configure() : self.showDenied() }
+                }
+            default:
+                showDenied()
+            }
+        }
+
+        private func showDenied() {
+            showMessage("Camera access is off for Photo Drop. Turn it on in Settings, or close this and paste the link instead.")
+        }
+
+        private func configure() {
             guard let device = AVCaptureDevice.default(for: .video),
                   let input = try? AVCaptureDeviceInput(device: device),
-                  session.canAddInput(input) else { return showMessage("The camera is not available.") }
+                  session.canAddInput(input) else { return showMessage("The camera is not available. Close this and paste the link instead.") }
             session.addInput(input)
             let output = AVCaptureMetadataOutput()
-            guard session.canAddOutput(output) else { return }
+            guard session.canAddOutput(output) else { return showMessage("The camera is not available. Close this and paste the link instead.") }
             session.addOutput(output)
             output.setMetadataObjectsDelegate(self, queue: .main)
             output.metadataObjectTypes = [.qr]
@@ -139,17 +156,13 @@ struct QRScannerView: UIViewControllerRepresentable {
             preview.frame = view.layer.bounds
             view.layer.addSublayer(preview)
             showMessage("Point at the QR code on your computer")
+            let s = session
+            DispatchQueue.global(qos: .userInitiated).async { s.startRunning() }
         }
 
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
             view.layer.sublayers?.compactMap { $0 as? AVCaptureVideoPreviewLayer }.forEach { $0.frame = view.layer.bounds }
-        }
-
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            let s = session
-            DispatchQueue.global(qos: .userInitiated).async { s.startRunning() }
         }
 
         override func viewWillDisappear(_ animated: Bool) {

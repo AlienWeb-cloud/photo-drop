@@ -7,6 +7,7 @@ final class ShareViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        ItemLoader.sweepOldCopies()
         let host = UIHostingController(rootView: ShareView(queue: queue, hasLink: DropConfig.link != nil,
                                                            close: { [weak self] in self?.close() }))
         addChild(host)
@@ -32,7 +33,12 @@ final class ShareViewController: UIViewController {
         }
     }
 
+    private var closed = false
+
+    /// Done, Cancel and the auto-close can all fire; finish the request only once.
     private func close() {
+        guard !closed else { return }
+        closed = true
         extensionContext?.completeRequest(returningItems: nil)
     }
 }

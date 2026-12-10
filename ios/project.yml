@@ -28,9 +28,10 @@ schemes:
       targets:
         PhotoDrop: all
         PhotoDropTests: [test]
+        PhotoDropUITests: [test]
     # CI passes the server link as TEST_RUNNER_PHOTODROP_LINK on the xcodebuild line.
     test:
-      targets: [PhotoDropTests]
+      targets: [PhotoDropTests, PhotoDropUITests]
 
 targets:
   PhotoDrop:
@@ -94,6 +95,20 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.com.alienwebdesign.photodrop.tests
         GENERATE_INFOPLIST_FILE: YES
+
+  # Runs the real app and the Photos share sheet in a simulator (CI sets PHOTODROP_LINK).
+  PhotoDropUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: PhotoDrop
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.com.alienwebdesign.photodrop.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PhotoDrop
 
   PhotoDropShare:
     type: app-extension

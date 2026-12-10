@@ -18,6 +18,7 @@
 		28105D2536C78F94077D6A32 /* CameraPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EE5B7F35B548D870438CD4A /* CameraPicker.swift */; };
 		57EBA540E912C610C7D02645 /* SendListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC38748158A6AFF7DDBE0744 /* SendListView.swift */; };
 		6B18DAFFEEB6952EF61BE5BA /* SendQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF370C4505DD9FF5F2C34339 /* SendQueue.swift */; };
+		70E09AC50EAF70EDA2C75232 /* PhotoDropUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EBDE2E854805E197057FC1 /* PhotoDropUITests.swift */; };
 		93503062409069CEA028D4EC /* DropClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F7794991E8AD95F5530531 /* DropClient.swift */; };
 		B00CFB75E90A2D23BBA085CF /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426C2C2572E09B7B065887C5 /* SetupView.swift */; };
 		CAA763BD2BCBC7A7A986FC47 /* DropClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F7794991E8AD95F5530531 /* DropClient.swift */; };
@@ -33,6 +34,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 644E452FA86B47F1A31C0E06;
 			remoteInfo = PhotoDropShare;
+		};
+		94BD4573494641743D0FC460 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9BC7550922E1E6DC751534B0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5683A0E7AB4C3D44640A526A;
+			remoteInfo = PhotoDrop;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -56,11 +64,13 @@
 		24DC45C913F32ACA8F49046D /* PhotoDropShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PhotoDropShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		426C2C2572E09B7B065887C5 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		42E73A3616D12C26F83A8A3B /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		42EBDE2E854805E197057FC1 /* PhotoDropUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoDropUITests.swift; sourceTree = "<group>"; };
 		6307E70922496B3245868DAA /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		66F7794991E8AD95F5530531 /* DropClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropClient.swift; sourceTree = "<group>"; };
 		674469FC414D437231E07D1E /* PhotoDropApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoDropApp.swift; sourceTree = "<group>"; };
 		7206784D9D1D3358CB888DA6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		86596DAEEB6C2EDE0F6764D7 /* PhotoDrop.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PhotoDrop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9A94D04D0209ECE0F3626417 /* PhotoDropUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PhotoDropUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DC38748158A6AFF7DDBE0744 /* SendListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendListView.swift; sourceTree = "<group>"; };
 		DF370C4505DD9FF5F2C34339 /* SendQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendQueue.swift; sourceTree = "<group>"; };
 		EADA2AD19227618772DD983A /* DropClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropClientTests.swift; sourceTree = "<group>"; };
@@ -96,6 +106,7 @@
 				29490D70DC9FFD5A9D8E36CA /* Shared */,
 				EE291F2440FEDE55DD15BEFD /* ShareExtension */,
 				735ED42FFE547C5A6FBB4D44 /* Tests */,
+				F93DD15D917632869877F79A /* UITests */,
 				80172F23AC3F3B86193963FE /* Products */,
 			);
 			sourceTree = "<group>";
@@ -114,6 +125,7 @@
 				86596DAEEB6C2EDE0F6764D7 /* PhotoDrop.app */,
 				24DC45C913F32ACA8F49046D /* PhotoDropShare.appex */,
 				21048068EE446115A029DA71 /* PhotoDropTests.xctest */,
+				9A94D04D0209ECE0F3626417 /* PhotoDropUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -124,6 +136,14 @@
 				42E73A3616D12C26F83A8A3B /* ShareViewController.swift */,
 			);
 			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		F93DD15D917632869877F79A /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				42EBDE2E854805E197057FC1 /* PhotoDropUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -183,6 +203,24 @@
 			productReference = 21048068EE446115A029DA71 /* PhotoDropTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		F17FC648DBB91479FFA720BA /* PhotoDropUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37276E5A71C001C05EBD0B1E /* Build configuration list for PBXNativeTarget "PhotoDropUITests" */;
+			buildPhases = (
+				92FCB3008CB02C271ACDCEF2 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BBF9D04407503480A83E5845 /* PBXTargetDependency */,
+			);
+			name = PhotoDropUITests;
+			packageProductDependencies = (
+			);
+			productName = PhotoDropUITests;
+			productReference = 9A94D04D0209ECE0F3626417 /* PhotoDropUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -204,6 +242,11 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
+					F17FC648DBB91479FFA720BA = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 5683A0E7AB4C3D44640A526A;
+					};
 				};
 			};
 			buildConfigurationList = 83A70C641BAB2B683431908D /* Build configuration list for PBXProject "PhotoDrop" */;
@@ -222,6 +265,7 @@
 			targets = (
 				5683A0E7AB4C3D44640A526A /* PhotoDrop */,
 				653FF99D419F2F10FA8BB9F1 /* PhotoDropTests */,
+				F17FC648DBB91479FFA720BA /* PhotoDropUITests */,
 				644E452FA86B47F1A31C0E06 /* PhotoDropShare */,
 			);
 		};
@@ -247,6 +291,14 @@
 				23DF6524485BAE6DDE81B423 /* DropClientTests.swift in Sources */,
 				57EBA540E912C610C7D02645 /* SendListView.swift in Sources */,
 				6B18DAFFEEB6952EF61BE5BA /* SendQueue.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		92FCB3008CB02C271ACDCEF2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				70E09AC50EAF70EDA2C75232 /* PhotoDropUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -282,6 +334,11 @@
 			isa = PBXTargetDependency;
 			target = 644E452FA86B47F1A31C0E06 /* PhotoDropShare */;
 			targetProxy = 3293C10079389513AF515AD9 /* PBXContainerItemProxy */;
+		};
+		BBF9D04407503480A83E5845 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5683A0E7AB4C3D44640A526A /* PhotoDrop */;
+			targetProxy = 94BD4573494641743D0FC460 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -371,6 +428,23 @@
 			};
 			name = Debug;
 		};
+		2672B93A43CAD668C8511400 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = au.com.alienwebdesign.photodrop.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PhotoDrop;
+			};
+			name = Debug;
+		};
 		3027030BD6D1BB11CCAE1955 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -440,6 +514,23 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		AA6ABA977C93D0454E93434D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = au.com.alienwebdesign.photodrop.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PhotoDrop;
+			};
+			name = Release;
 		};
 		C6BDC7BB3201274C4569C254 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -527,6 +618,15 @@
 			buildConfigurations = (
 				3027030BD6D1BB11CCAE1955 /* Debug */,
 				3B8CAED0D41BF45FD1251CE8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		37276E5A71C001C05EBD0B1E /* Build configuration list for PBXNativeTarget "PhotoDropUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2672B93A43CAD668C8511400 /* Debug */,
+				AA6ABA977C93D0454E93434D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

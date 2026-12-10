@@ -66,13 +66,18 @@ final class DropClient {
     let base: URL
     private let session: URLSession
 
-    init(base: URL) {
-        self.base = base
+    /// One session for the whole process, so status checks and uploads never pile up sessions.
+    private static let shared: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 60
         c.timeoutIntervalForResource = 30 * 60
         c.waitsForConnectivity = false
-        session = URLSession(configuration: c)
+        return URLSession(configuration: c)
+    }()
+
+    init(base: URL) {
+        self.base = base
+        session = DropClient.shared
     }
 
     /// Returns the computer's version text ("photodrop 1.2.1").
@@ -92,9 +97,15 @@ final class DropClient {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
         if size == 0 { throw DropError(message: "The file is empty.") }
         if size > DropFiles.maxBytes { throw DropError(message: "Bigger than 200 MB. Photo Drop takes up to 200 MB a file.") }
-        var parts = URLComponents(url: base.appendingPathComponent("upload"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [URLQueryItem(name: "name", value: name)]
-        var req = URLRequest(url: parts.url!)
+        // Encode every character but letters and digits: URLComponents leaves '+' as is, and the
+        // server reads '+' as a space.
+        var safe = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: Unicode.Scalar(0)..<Unicode.Scalar(128)))
+        safe.insert(charactersIn: "-._~")
+        guard let encoded = name.addingPercentEncoding(withAllowedCharacters: safe),
+              let url = URL(string: base.appendingPathComponent("upload").absoluteString + "?name=" + encoded) else {
+            throw DropError(message: "Bad file name.")
+        }
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let (data, resp) = try await perform {

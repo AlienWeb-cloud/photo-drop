@@ -70,8 +70,12 @@ final class SendQueue: ObservableObject {
         if let i = items.firstIndex(where: { $0.id == id }) { change(&items[i]) }
     }
 
+    /// Starts sending again; call when the link is saved. Files that arrived before setup
+    /// (e.g. "Open in Photo Drop" on first use) wait for it instead of failing.
+    func resume() { pump() }
+
     private func pump() {
-        guard !running, !pending.isEmpty else { return }
+        guard !running, !pending.isEmpty, let link = DropConfig.link else { return }
         running = true
         let (id, file) = pending.removeFirst()
         Task {
@@ -79,10 +83,6 @@ final class SendQueue: ObservableObject {
                 if let c = file.cleanup { try? FileManager.default.removeItem(at: c) }
                 running = false
                 pump()
-            }
-            guard let link = DropConfig.link else {
-                fail(id, "Not set up. Open Photo Drop and scan the QR code on your computer.")
-                return
             }
             update(id) { $0.state = .sending(0) }
             do {
@@ -142,9 +142,7 @@ enum ItemLoader {
                     return cont.resume(throwing: DropError(message: "Not a photo or video the computer takes."))
                 }
                 do {
-                    let dest = try tempFolder().appendingPathComponent(name)
-                    try FileManager.default.copyItem(at: url, to: dest)
-                    cont.resume(returning: .temp(dest, name: name))
+                    cont.resume(returning: try copy(url, name: name))
                 } catch {
                     cont.resume(throwing: error)
                 }
@@ -183,8 +181,37 @@ enum ItemLoader {
     }
 
     static func write(_ data: Data, name: String) throws -> PreparedFile {
-        let dest = try tempFolder().appendingPathComponent(name)
-        try data.write(to: dest)
-        return .temp(dest, name: name)
+        let dir = try tempFolder()
+        do {
+            try data.write(to: dir.appendingPathComponent(name))
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            throw error
+        }
+        return .temp(dir.appendingPathComponent(name), name: name)
+    }
+
+    /// Copies a file into a new temp folder of our own (removed again if the copy fails).
+    static func copy(_ source: URL, name: String) throws -> PreparedFile {
+        let dir = try tempFolder()
+        do {
+            try FileManager.default.copyItem(at: source, to: dir.appendingPathComponent(name))
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            throw error
+        }
+        return .temp(dir.appendingPathComponent(name), name: name)
+    }
+
+    /// Removes our temp copies left by a send that never finished (the share sheet was
+    /// cancelled or the app was closed). Only folders older than a day, so nothing in use.
+    static func sweepOldCopies() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PhotoDrop", isDirectory: true)
+        let cutoff = Date().addingTimeInterval(-24 * 3600)
+        let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for dir in dirs {
+            let made = (try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
+            if made < cutoff { try? FileManager.default.removeItem(at: dir) }
+        }
     }
 }

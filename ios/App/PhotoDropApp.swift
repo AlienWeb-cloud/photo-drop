@@ -7,6 +7,7 @@ struct PhotoDropApp: App {
     @StateObject private var settings = LinkSettings()
 
     init() {
+        ItemLoader.sweepOldCopies()
         // Test hook: `-dropLink <link>` on the command line sets the computer's link.
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-dropLink"), i + 1 < args.count, let url = DropConfig.normalise(args[i + 1]) {
@@ -23,13 +24,11 @@ struct PhotoDropApp: App {
                     ContentView(queue: queue, settings: settings)
                 }
             }
+            // Files that came in before setup are sent once the link is saved.
+            .onChange(of: settings.link) { _, _ in queue.resume() }
             // "Open in Photo Drop" from Files, Mail and other apps.
             .onOpenURL { url in
-                guard url.isFileURL else {
-                    // photodrop links pasted as text arrive here too on some apps.
-                    if let link = DropConfig.normalise(url.absoluteString) { settings.save(link) }
-                    return
-                }
+                guard url.isFileURL else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let type = UTType(filenameExtension: url.pathExtension)
@@ -43,9 +42,7 @@ struct PhotoDropApp: App {
                 } else {
                     // Someone else's file: copy it while we may read it.
                     do {
-                        let dest = try ItemLoader.tempFolder().appendingPathComponent(name)
-                        try FileManager.default.copyItem(at: url, to: dest)
-                        queue.add(.temp(dest, name: name))
+                        queue.add(try ItemLoader.copy(url, name: name))
                     } catch {
                         queue.fail(queue.reserve(name), "Could not read this file.")
                     }

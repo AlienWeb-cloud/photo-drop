@@ -35,6 +35,20 @@
                ReferencedContainer = "container:PhotoDrop.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "F17FC648DBB91479FFA720BA"
+               BuildableName = "PhotoDropUITests.xctest"
+               BlueprintName = "PhotoDropUITests"
+               ReferencedContainer = "container:PhotoDrop.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -61,6 +75,17 @@
                BlueprintIdentifier = "653FF99D419F2F10FA8BB9F1"
                BuildableName = "PhotoDropTests.xctest"
                BlueprintName = "PhotoDropTests"
+               ReferencedContainer = "container:PhotoDrop.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "F17FC648DBB91479FFA720BA"
+               BuildableName = "PhotoDropUITests.xctest"
+               BlueprintName = "PhotoDropUITests"
                ReferencedContainer = "container:PhotoDrop.xcodeproj">
             </BuildableReference>
          </TestableReference>

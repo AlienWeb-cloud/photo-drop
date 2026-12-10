@@ -64,7 +64,9 @@ struct ContentView: View {
                 picks = []
             }
             .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { file in queue.add(file) }
+                CameraPicker { file in
+                    if let file { queue.add(file) } else { queue.fail(queue.reserve("Camera"), "Could not save what the camera took. Try again.") }
+                }
                     .ignoresSafeArea()
             }
             .sheet(isPresented: $showSetup) {
@@ -134,9 +136,7 @@ private func importPicked(_ received: ReceivedTransferredFile, fallback: UTType,
             ?? DropFiles.uploadName(original: nil, type: fallback, fallbackStem: stem) else {
         throw DropError(message: "Not a photo or video the computer takes.")
     }
-    let dest = try ItemLoader.tempFolder().appendingPathComponent(name)
-    try FileManager.default.copyItem(at: received.file, to: dest)
-    return .temp(dest, name: name)
+    return try ItemLoader.copy(received.file, name: name)
 }
 
 struct PickedImage: Transferable {

@@ -1,0 +1,73 @@
+import XCTest
+
+/// Drives the real app (and the Photos app's share sheet) in the simulator against a real
+/// Photo Drop server. CI passes the server link as TEST_RUNNER_PHOTODROP_LINK.
+final class PhotoDropUITests: XCTestCase {
+    private var link: String!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard let l = ProcessInfo.processInfo.environment["PHOTODROP_LINK"], !l.isEmpty else {
+            throw XCTSkip("PHOTODROP_LINK not set: no server to talk to")
+        }
+        link = l
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// The app itself (its own Info.plist, app group, plain http to the computer) connects.
+    func test1AppConnects() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-dropLink", link]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 20), "app never showed Connected")
+        XCTAssertTrue(app.buttons["Choose photos and videos"].exists)
+        shot("app-connected")
+    }
+
+    /// Photos → Share → Photo Drop sends the photo (CI then checks it landed on the computer).
+    func test2ShareFromPhotos() throws {
+        // The link must be saved by the app first; the extension reads it from the app group.
+        let app = XCUIApplication()
+        app.launchArguments = ["-dropLink", link]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 20))
+        app.terminate()
+
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        // First-run sheets in Photos ("What's New", "Continue").
+        for label in ["Continue", "Not Now", "OK"] where photos.buttons[label].waitForExistence(timeout: 3) {
+            photos.buttons[label].tap()
+        }
+        let first = photos.images.firstMatch.exists ? photos.images.firstMatch : photos.cells.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no photo in the simulator's library")
+        first.tap()
+        let share = photos.buttons["Share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "no Share button")
+        share.tap()
+        shot("share-sheet")
+
+        // Our extension in the share sheet's app row (scroll the row if needed).
+        let target = photos.collectionViews.cells.matching(NSPredicate(format: "label CONTAINS 'Photo Drop'")).firstMatch
+        var tries = 0
+        while !target.waitForExistence(timeout: 3) && tries < 4 {
+            photos.collectionViews.firstMatch.swipeLeft()
+            tries += 1
+        }
+        XCTAssertTrue(target.exists, "Photo Drop is not in the share sheet")
+        target.tap()
+
+        // The extension shows the item, sends it and closes by itself.
+        let sent = photos.staticTexts["All sent to your computer."]
+        let gone = NSPredicate(format: "exists == false")
+        if sent.waitForExistence(timeout: 30) { shot("share-sent") }
+        expectation(for: gone, evaluatedWith: photos.navigationBars["Photo Drop"])
+        waitForExpectations(timeout: 30)
+    }
+}
