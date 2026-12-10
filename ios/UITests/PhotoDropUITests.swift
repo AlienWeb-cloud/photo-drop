@@ -42,12 +42,16 @@ final class PhotoDropUITests: XCTestCase {
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
         // First-run sheets in Photos ("What's New", "Continue"); they can come one after another.
+        // Keep going until no such button is left (it may still be animating in, so tap its centre).
         let grid = photos.images.matching(identifier: "PXGGridLayout-Info")
-        for _ in 0..<6 {
-            if let b = ["Continue", "Not Now", "OK"].map({ photos.buttons[$0] }).first(where: { $0.waitForExistence(timeout: 2) && $0.isHittable }) {
-                b.tap()
-            } else if grid.firstMatch.exists {
-                break
+        var clear = 0
+        for _ in 0..<12 where clear < 2 {
+            if let b = ["Continue", "Not Now", "OK"].map({ photos.buttons[$0] }).first(where: { $0.waitForExistence(timeout: 2) }) {
+                b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                clear = 0
+                sleep(1)
+            } else {
+                clear += 1
             }
         }
         // Grid thumbnails are labelled "Photo, <date>"; the newest (the one CI added) is last.

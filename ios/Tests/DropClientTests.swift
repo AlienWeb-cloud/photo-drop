@@ -70,6 +70,9 @@ final class DropClientTests: XCTestCase {
         let link = try liveLink()
         // The Share extension gets an NSItemProvider; this is the same path.
         let provider = try XCTUnwrap(NSItemProvider(contentsOf: try jpegFile(named: "ci-share-sheet.jpg")))
+        // Photos sets the item's name ("IMG_2865"); a bare file provider does not (run 4 sent
+        // "JPEG image.jpeg"). Set it the way Photos does.
+        provider.suggestedName = "ci-share-sheet"
         let file = try await ItemLoader.load(provider)
         XCTAssertEqual(file.name, "ci-share-sheet.jpg")
         let saved = try await DropClient(base: link).upload(file: file.url, name: file.name) { _ in }
