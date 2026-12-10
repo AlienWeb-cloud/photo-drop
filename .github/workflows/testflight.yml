@@ -10,6 +10,10 @@ on:
         description: "Upload to TestFlight (off = build and check only)"
         type: boolean
         default: true
+      probe_no_entitlements:
+        description: "Diagnostic only: sign WITHOUT entitlements (never uploaded)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,8 +82,14 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tail -5
           APP="$ARCHIVE/Products/Applications/Photo Drop.app"
-          codesign -f -s - --entitlements ShareExtension/PhotoDropShare.entitlements "$APP/PlugIns/PhotoDropShare.appex"
-          codesign -f -s - --entitlements App/PhotoDrop.entitlements "$APP"
+          if [ "${{ inputs.probe_no_entitlements }}" = "true" ]; then
+            echo "PROBE: signing without entitlements"
+            codesign -f -s - "$APP/PlugIns/PhotoDropShare.appex"
+            codesign -f -s - "$APP"
+          else
+            codesign -f -s - --entitlements ShareExtension/PhotoDropShare.entitlements "$APP/PlugIns/PhotoDropShare.appex"
+            codesign -f -s - --entitlements App/PhotoDrop.entitlements "$APP"
+          fi
           /usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist"
 
       - name: Export signed for App Store Connect
@@ -108,6 +118,7 @@ jobs:
           ls -la "$EXPORT"
 
       - name: Check the signed app (identity, entitlements, app group in both parts)
+        if: ${{ !inputs.probe_no_entitlements }}
         run: |
           IPA=$(ls "$EXPORT"/*.ipa)
           mkdir -p "$RUNNER_TEMP/ipa" && cd "$RUNNER_TEMP/ipa" && unzip -q "$IPA"
@@ -121,7 +132,7 @@ jobs:
           done
 
       - name: Upload to TestFlight
-        if: ${{ inputs.upload }}
+        if: ${{ inputs.upload && !inputs.probe_no_entitlements }}
         run: |
           set -o pipefail
           IPA=$(ls "$EXPORT"/*.ipa)
