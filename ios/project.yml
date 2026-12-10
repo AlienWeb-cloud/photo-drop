@@ -29,7 +29,7 @@ schemes:
         PhotoDrop: all
         PhotoDropTests: [test]
         PhotoDropUITests: [test]
-    # CI passes the server link as TEST_RUNNER_PHOTODROP_LINK on the xcodebuild line.
+    # CI exports TEST_RUNNER_PHOTODROP_LINK before running xcodebuild (environment, not a setting).
     test:
       targets: [PhotoDropTests, PhotoDropUITests]
 

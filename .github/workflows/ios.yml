@@ -89,9 +89,11 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
+          # TEST_RUNNER_<name> must be in xcodebuild's ENVIRONMENT (not a build-setting argument);
+          # xcodebuild then hands <name> to the test processes.
+          export TEST_RUNNER_PHOTODROP_LINK="$LINK"
           xcodebuild test-without-building -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
-            -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
-            TEST_RUNNER_PHOTODROP_LINK="$LINK" 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "Test Case|Executed|error:|TEST " | tail -60
+            -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/tests.xcresult" 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "Test Case|Executed|error:|TEST " | tail -60
           if grep -E "Test Case .* skipped" "$RUNNER_TEMP/test.log"; then echo "a live test was SKIPPED (no link reached the tests)"; exit 1; fi
           for t in testLivePingAndUpload testLiveShareSheetPath testLiveRefusesNonPhoto testLiveWrongKeyIsRefused test1AppConnects test2ShareFromPhotos; do
             grep -E "Test Case .*$t.* passed" "$RUNNER_TEMP/test.log" || { echo "MISSING PASS: $t"; exit 1; }
