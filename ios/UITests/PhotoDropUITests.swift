@@ -13,6 +13,10 @@ final class PhotoDropUITests: XCTestCase {
         link = l
     }
 
+    private func centre(_ e: XCUIElement) -> XCUICoordinate {
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = name
@@ -62,10 +66,11 @@ final class PhotoDropUITests: XCTestCase {
         XCTAssertTrue(grid.firstMatch.waitForExistence(timeout: 20), "no photo grid in Photos")
         let newest = grid.element(boundBy: grid.count - 1)
         shot("photos-grid")
-        newest.tap()
+        // Photos' grid thumbnails report "not hittable" even when on screen: tap where they are.
+        centre(newest).tap()
         let share = photos.buttons["Share"]
         XCTAssertTrue(share.waitForExistence(timeout: 10), "no Share button")
-        share.tap()
+        centre(share).tap()
         shot("share-sheet")
 
         // Our extension in the share sheet's app row (scroll the row if needed).
@@ -76,7 +81,7 @@ final class PhotoDropUITests: XCTestCase {
             tries += 1
         }
         XCTAssertTrue(target.exists, "Photo Drop is not in the share sheet")
-        target.tap()
+        centre(target).tap()
 
         // The extension shows the item, sends it and closes by itself.
         let sent = photos.staticTexts["All sent to your computer."]
