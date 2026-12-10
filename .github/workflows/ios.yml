@@ -1,0 +1,104 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "server.py", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Start a real Photo Drop server
+        run: |
+          mkdir -p "$RUNNER_TEMP/drop"
+          python3 server.py --dest "$RUNNER_TEMP/drop" --port 8790 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do [ -s key.txt ] && break; sleep 1; done
+          KEY=$(tr -d '\n' < key.txt)
+          LINK="http://127.0.0.1:8790/$KEY/"
+          for i in $(seq 1 30); do curl -fs "${LINK}ping" && break; sleep 1; done
+          echo
+          echo "LINK=$LINK" >> "$GITHUB_ENV"
+
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          ios = sorted((k for k in d if 'iOS' in k), reverse=True)
+          for k in ios:
+              for dev in d[k]:
+                  if dev['name'].startswith('iPhone'):
+                      print(dev['udid']); raise SystemExit
+          ")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for a real iPhone (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO | tail -20
+
+      - name: Unit tests + live round trip to the server (app code and Share extension path)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test -project PhotoDrop.xcodeproj -scheme PhotoDrop -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO TEST_RUNNER_PHOTODROP_LINK="$LINK" 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "Test Case|Executed|error:|TEST " | tail -40
+          if grep -E "Test Case .* skipped" "$RUNNER_TEMP/test.log"; then echo "a live test was SKIPPED (no link reached the tests)"; exit 1; fi
+          grep -E "Test Case .*testLivePingAndUpload.* passed" "$RUNNER_TEMP/test.log"
+
+      - name: The photos really landed on the computer
+        run: |
+          ls -la "$RUNNER_TEMP/drop"
+          cat "$RUNNER_TEMP/server.log"
+          ls "$RUNNER_TEMP/drop" | grep -q 'ci-iphone-app.jpg$'
+          ls "$RUNNER_TEMP/drop" | grep -q 'ci-share-sheet.jpg$'
+          if ls "$RUNNER_TEMP/drop" | grep -q 'fake.jpg'; then echo "a fake photo was saved"; exit 1; fi
+          file "$RUNNER_TEMP/drop/"*ci-iphone-app.jpg | grep -q JPEG
+
+      - name: Run the app and take screenshots
+        working-directory: ios
+        run: |
+          APP="build/Build/Products/Debug-iphonesimulator/Photo Drop.app"
+          ls "$APP" "$APP/PlugIns"
+          /usr/libexec/PlistBuddy -c "Print NSExtension:NSExtensionPointIdentifier" "$APP/PlugIns/PhotoDropShare.appex/Info.plist"
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" au.com.alienwebdesign.photodrop
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/1-setup.png"
+          xcrun simctl terminate "$UDID" au.com.alienwebdesign.photodrop
+          xcrun simctl launch "$UDID" au.com.alienwebdesign.photodrop -dropLink "$LINK"
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/2-connected.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photodrop-ios
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/server.log
+            ${{ runner.temp }}/test.log
+          if-no-files-found: warn

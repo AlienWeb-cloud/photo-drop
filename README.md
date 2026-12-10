@@ -1,6 +1,6 @@
 # Photo Drop
 
-Take a photo on your phone and it lands on your computer. No phone app, no cable, no cloud, no account.
+Take a photo on your phone and it lands on your computer. No phone app needed, no cable, no cloud, no account.
 
 ## Download
 
@@ -28,6 +28,16 @@ The window shows **✓ Phone connected** as soon as your phone opens the page. I
 On a Mac there is a 📷 in the menu bar while Photo Drop is running. It shows the link and lets you copy it, pause, open the folder or quit. Closing the window keeps Photo Drop running in the menu bar.
 
 Files are saved as `20261210-003513-IMG_2865.jpeg`: the date and time, then the phone's file name. Originals are kept exactly as sent, never re-compressed. A name clash gets `-1`, `-2`, never an overwrite. Photos and videos up to 200 MB each.
+
+## iPhone app
+
+The web page works in any phone browser. The iPhone app adds:
+
+- **Share → Photo Drop** from Photos, Camera, Files or any app that shares photos and videos. Pick up to 100 at a time.
+- **Open in Photo Drop** for photos and videos in Files and Mail.
+- Scan the QR code once in the app; every share after that goes straight to your computer.
+
+Source: [`ios/`](ios). Open it with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`cd ios && xcodegen generate`), set your Team ID, and run it on your iPhone from Xcode.
 
 ## First run
 
