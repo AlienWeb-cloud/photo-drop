@@ -22,14 +22,14 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      ARCHIVE: ${{ runner.temp }}/PhotoDrop.xcarchive
-      EXPORT: ${{ runner.temp }}/export
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Tools and project
         run: |
+          echo "ARCHIVE=$RUNNER_TEMP/PhotoDrop.xcarchive" >> "$GITHUB_ENV"
+          echo "EXPORT=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
           brew install xcodegen
           xcodebuild -version
           cd ios && xcodegen generate
