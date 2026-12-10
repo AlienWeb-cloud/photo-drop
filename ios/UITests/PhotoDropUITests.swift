@@ -41,13 +41,20 @@ final class PhotoDropUITests: XCTestCase {
 
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
-        // First-run sheets in Photos ("What's New", "Continue").
-        for label in ["Continue", "Not Now", "OK"] where photos.buttons[label].waitForExistence(timeout: 3) {
-            photos.buttons[label].tap()
+        // First-run sheets in Photos ("What's New", "Continue"); they can come one after another.
+        let grid = photos.images.matching(identifier: "PXGGridLayout-Info")
+        for _ in 0..<6 {
+            if let b = ["Continue", "Not Now", "OK"].map({ photos.buttons[$0] }).first(where: { $0.waitForExistence(timeout: 2) && $0.isHittable }) {
+                b.tap()
+            } else if grid.firstMatch.exists {
+                break
+            }
         }
-        let first = photos.images.firstMatch.exists ? photos.images.firstMatch : photos.cells.firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 20), "no photo in the simulator's library")
-        first.tap()
+        // Grid thumbnails are labelled "Photo, <date>"; the newest (the one CI added) is last.
+        XCTAssertTrue(grid.firstMatch.waitForExistence(timeout: 20), "no photo grid in Photos")
+        let newest = grid.element(boundBy: grid.count - 1)
+        shot("photos-grid")
+        newest.tap()
         let share = photos.buttons["Share"]
         XCTAssertTrue(share.waitForExistence(timeout: 10), "no Share button")
         share.tap()

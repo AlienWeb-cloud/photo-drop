@@ -24,6 +24,16 @@ final class DropClientTests: XCTestCase {
         XCTAssertNil(DropFiles.uploadName(original: "notes.pdf", type: .pdf))
     }
 
+    func testShareNamePrefersTheSharingAppsName() {
+        let generic = URL(fileURLWithPath: "/tmp/x/JPEG image.jpeg")
+        XCTAssertEqual(DropFiles.shareName(suggested: "IMG_2865", file: generic, type: .jpeg), "IMG_2865.jpeg")
+        XCTAssertEqual(DropFiles.shareName(suggested: "IMG_2865.HEIC", file: URL(fileURLWithPath: "/tmp/x/a.heic"), type: .heic), "IMG_2865.heic")
+        XCTAssertEqual(DropFiles.shareName(suggested: "ci-share-sheet", file: URL(fileURLWithPath: "/tmp/x/b.jpg"), type: .jpeg), "ci-share-sheet.jpg")
+        XCTAssertEqual(DropFiles.shareName(suggested: "Screenshot at 3.04.05 pm", file: URL(fileURLWithPath: "/tmp/x/c.png"), type: .png), "Screenshot at 3.04.05 pm.png")
+        XCTAssertEqual(DropFiles.shareName(suggested: nil, file: URL(fileURLWithPath: "/tmp/x/IMG_1.MOV"), type: .quickTimeMovie), "IMG_1.mov")
+        XCTAssertNil(DropFiles.shareName(suggested: "notes", file: URL(fileURLWithPath: "/tmp/x/n.pdf"), type: .pdf))
+    }
+
     // MARK: live round trip
 
     private func liveLink() throws -> URL {

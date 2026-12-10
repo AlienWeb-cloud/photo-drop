@@ -56,6 +56,24 @@ enum DropFiles {
     }
 }
 
+extension DropFiles {
+    /// The name for a shared item. The sharing app's `suggestedName` is the real name
+    /// ("IMG_2865", "IMG_2865.HEIC"); the file iOS hands over is often a generic copy
+    /// ("JPEG image.jpeg"), so its name is used only when there is no suggestion.
+    static func shareName(suggested: String?, file: URL, type: UTType) -> String? {
+        guard let s = suggested?.trimmingCharacters(in: .whitespaces), !s.isEmpty else {
+            return uploadName(original: file.lastPathComponent, type: type)
+        }
+        if allowed.contains((s as NSString).pathExtension.lowercased()) {
+            return uploadName(original: s, type: type)
+        }
+        let fileExt = file.pathExtension.lowercased()
+        if allowed.contains(fileExt) { return s + "." + fileExt }
+        guard let ext = type.preferredFilenameExtension?.lowercased(), allowed.contains(ext) else { return nil }
+        return s + "." + ext
+    }
+}
+
 struct DropError: LocalizedError {
     let message: String
     var errorDescription: String? { message }

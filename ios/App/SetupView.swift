@@ -38,7 +38,7 @@ struct SetupView: View {
                 .labelStyle(.titleAndIcon)
             }
             Section {
-                TextField("http://192.168.1.20:8790/…", text: $typed)
+                TextField("Link shown on your computer", text: $typed)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

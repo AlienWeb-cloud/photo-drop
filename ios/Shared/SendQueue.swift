@@ -137,8 +137,7 @@ enum ItemLoader {
             _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
                 // The url is only valid inside this callback: copy it now.
                 guard let url else { return cont.resume(throwing: error ?? DropError(message: "No file.")) }
-                guard let name = DropFiles.uploadName(original: url.lastPathComponent, type: type)
-                        ?? DropFiles.uploadName(original: suggested, type: type) else {
+                guard let name = DropFiles.shareName(suggested: suggested, file: url, type: type) else {
                     return cont.resume(throwing: DropError(message: "Not a photo or video the computer takes."))
                 }
                 do {
