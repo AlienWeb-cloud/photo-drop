@@ -26,23 +26,35 @@
   .bar i { display: block; height: 100%; width: 0; background: #60a5fa; transition: width .2s; }
   .ok { color: #4ade80; } .bad { color: #f87171; }
   .again { background: #444; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font: inherit; flex: none; }
+  #status { display: none; align-items: center; gap: 12px; background: #1d1d1d; border-radius: 12px; padding: 10px 12px; }
+  #status .txt { flex: 1; }
 </style>
 </head>
 <body>
-  <label class="cam">📷 Take photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
-  <label class="gal">🖼 From gallery<input id="gal" type="file" accept="image/*,video/*" multiple></label>
+  <label class="cam">📷 Take photo<input type="file" accept="image/*" capture="environment" data-kind="cam"></label>
+  <label class="gal">🖼 From gallery<input type="file" accept="image/*,video/*" multiple data-kind="gal"></label>
+  <div id="status"><div class="txt"></div><button class="again" hidden>Retry failed</button></div>
   <div id="list"></div>
 <script>
 const MAX_BYTES = 200 * 1024 * 1024;
-const MAX_ROWS = 40;
+const MAX_ROWS = 300;
 const OK_EXT = ['jpg','jpeg','png','heic','heif','avif','webp','gif','bmp','tif','tiff','dng','jxl',
                 'mp4','m4v','mov','3gp','3g2','webm','mkv','avi'];
 const MIME_EXT = { 'image/jpeg':'jpg', 'image/png':'png', 'image/heic':'heic', 'image/heif':'heif',
   'image/avif':'avif', 'image/webp':'webp', 'image/gif':'gif', 'image/bmp':'bmp', 'image/tiff':'tif',
   'image/jxl':'jxl', 'video/mp4':'mp4', 'video/quicktime':'mov', 'video/3gpp':'3gp', 'video/3gpp2':'3g2',
   'video/webm':'webm', 'video/x-matroska':'mkv', 'video/x-msvideo':'avi', 'video/x-m4v':'m4v' };
+const NET_TRIES = 8;          // a lost connection is tried again this many times per file
+const BUSY_TRIES = 30;        // "computer busy" (503) is tried again this many times
+const STALL_MS = 30000;       // no upload progress for this long = connection is dead, try again
+const REPLY_MS = 60000;       // all bytes sent but no reply for this long = try again
 const list = document.getElementById('list');
-let queue = Promise.resolve();
+const statusBox = document.getElementById('status');
+const statusTxt = statusBox.querySelector('.txt');
+const retryAll = statusBox.querySelector('button');
+const jobs = [];              // every file picked since the page opened, in order
+const pickers = [];           // each pick's own input, kept so iOS keeps its files readable
+let running = false;
 
 function nameFor(file) {
   const name = file.name || '';
@@ -56,91 +68,216 @@ function nameFor(file) {
 function addRow(file) {
   const row = document.createElement('div');
   row.className = 'row';
-  let thumb;
-  if ((file.type || '').startsWith('image/')) {
-    thumb = document.createElement('img');
-    const url = URL.createObjectURL(file);
-    thumb.onload = thumb.onerror = () => URL.revokeObjectURL(url);   // free memory once drawn
-    thumb.src = url;
-  } else {
-    thumb = document.createElement('div');
-    thumb.className = 'ph';
-  }
+  // Only the photo being sent shows a picture: 60 full-size photos drawn at once can crash Safari.
+  const thumb = document.createElement('div');
+  thumb.className = 'ph';
   const txt = document.createElement('div');
   txt.className = 'txt';
   const msg = document.createElement('div');
   msg.className = 'msg';
+  msg.textContent = 'Waiting…';
   const bar = document.createElement('div');
   bar.className = 'bar';
   bar.appendChild(document.createElement('i'));
   txt.append(msg, bar);
   row.append(thumb, txt);
-  list.prepend(row);
-  while (list.children.length > MAX_ROWS) list.lastChild.remove();
-  return { row, msg, fill: bar.firstChild, bar };
+  list.appendChild(row);
+  trimRows();
+  return { row, msg, fill: bar.firstChild, bar, thumb };
+}
+
+function showThumb(job, on) {
+  const ui = job.ui;
+  if (on && (job.file.type || '').startsWith('image/')) {
+    const img = document.createElement('img');
+    const url = URL.createObjectURL(job.file);
+    img.onload = img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+    ui.thumb.replaceWith(img);
+    ui.thumb = img;
+  } else if (!on && ui.thumb.tagName === 'IMG') {
+    const ph = document.createElement('div');
+    ph.className = 'ph';
+    ui.thumb.replaceWith(ph);
+    ui.thumb = ph;
+  }
+}
+
+function trimRows() {
+  // Keep the page light on a long session: drop the oldest finished rows (never a waiting or failed one).
+  let extra = list.children.length - MAX_ROWS;
+  for (const job of jobs) {
+    if (extra <= 0) break;
+    if (job.state === 'ok' && job.ui && job.ui.row.isConnected) { job.ui.row.remove(); extra--; }
+  }
+}
+
+function showStatus() {
+  const n = s => jobs.filter(j => j.state === s).length;
+  const ok = n('ok'), bad = n('bad') + n('never'), left = n('wait') + n('busy');
+  statusBox.style.display = jobs.length ? 'flex' : 'none';
+  let t = left ? 'Sending ' + (jobs.length - left + 1) + ' of ' + jobs.length + '. Keep this page open.'
+               : 'Done: ' + ok + ' of ' + jobs.length + ' saved.';
+  if (bad) t += ' ' + bad + ' failed.';
+  statusTxt.textContent = t;
+  retryAll.hidden = !n('bad') || !!left;
+}
+
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+const pageId = Math.random().toString(36).slice(2, 10);
+const ids = new WeakMap();
+let idSeq = 0;
+// The same id on every try of one file, so a resend after a lost reply is not saved twice.
+function uploadId(file) {
+  if (!ids.has(file)) ids.set(file, pageId + '-' + (++idSeq) + '-' + file.size);
+  return ids.get(file);
 }
 
 function post(file, ui) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', 'upload?name=' + encodeURIComponent(nameFor(file)));
+    let last = Date.now(), tick = Date.now(), sent = false;
+    const dog = setInterval(() => {
+      const now = Date.now();
+      // Timers stop while the phone is locked or the page is in the background; the upload
+      // may still be moving, so never count that time as a stall.
+      if (document.hidden || now - tick > 6000) last = now;
+      tick = now;
+      if (now - last > (sent ? REPLY_MS : STALL_MS)) { clearInterval(dog); xhr.abort(); reject(new Error('stall')); }
+    }, 2000);
+    const done = fn => arg => { clearInterval(dog); fn(arg); };
+    xhr.open('POST', 'upload?name=' + encodeURIComponent(nameFor(file)) + '&id=' + encodeURIComponent(uploadId(file)));
     xhr.upload.onprogress = e => {
+      last = Date.now();
       if (e.lengthComputable) ui.fill.style.width = Math.round(100 * e.loaded / e.total) + '%';
     };
-    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
-    xhr.onerror = () => reject(new Error('net'));
-    xhr.ontimeout = () => reject(new Error('net'));
+    xhr.upload.onload = () => { sent = true; last = Date.now(); };
+    xhr.onload = done(() => resolve({ status: xhr.status, text: xhr.responseText }));
+    xhr.onerror = done(() => reject(new Error('net')));
+    xhr.ontimeout = done(() => reject(new Error('net')));
     xhr.send(file);
   });
 }
 
-function fail(ui, file, text) {
+function fail(job, text, final) {
+  const ui = job.ui;
+  job.state = final ? 'never' : 'bad';
   ui.msg.textContent = '✗ ' + text;
   ui.msg.className = 'msg bad';
-  ui.bar.remove();
+  ui.bar.style.display = 'none';
+  if (final) return;               // trying again cannot help: no Retry button
   const again = document.createElement('button');
   again.className = 'again';
   again.textContent = 'Retry';
-  again.onclick = () => { ui.row.remove(); queue = queue.then(() => send(file)); };
+  again.onclick = () => requeue(job);
   ui.row.appendChild(again);
 }
 
-async function send(file) {
-  const ui = addRow(file);
+function requeue(job) {
+  const b = job.ui.row.querySelector('.again');
+  if (b) b.remove();
+  job.state = 'wait';
+  job.ui.msg.textContent = 'Waiting…';
+  job.ui.msg.className = 'msg';
+  job.ui.fill.style.width = '0';
+  job.ui.bar.style.display = '';
+  pump();
+}
+
+async function readable(file) {
+  // iOS can drop a picked file before it is sent; find that out before uploading.
+  try { await file.slice(0, 16).arrayBuffer(); return true; } catch (e) { return false; }
+}
+
+async function send(job) {
+  const file = job.file, ui = job.ui;
   const name = nameFor(file);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name) || [])[1];
-  if (file.size > MAX_BYTES) return fail(ui, file, 'Too big (over 200 MB).');
-  if (!file.size) return fail(ui, file, 'That file is empty.');
-  if (!ext || !OK_EXT.includes(ext.toLowerCase())) return fail(ui, file, 'Only photos and videos can be sent.');
-  for (let n = 0; ; n++) {
-    ui.msg.textContent = n ? 'Computer busy, trying again…' : 'Sending…';
+  if (file.size > MAX_BYTES) return fail(job, 'Too big (over 200 MB).', true);
+  if (!file.size) return fail(job, 'That file is empty.', true);
+  if (!ext || !OK_EXT.includes(ext.toLowerCase())) return fail(job, 'Only photos and videos can be sent.', true);
+  if (!(await readable(file))) return fail(job, 'The phone no longer has this file. Pick it again.');
+  let net = 0, busy = 0;
+  for (;;) {
     ui.msg.className = 'msg';
+    ui.msg.textContent = busy ? 'Computer busy, trying again…'
+                       : net ? 'Connection lost, trying again (' + net + ' of ' + NET_TRIES + ')…' : 'Sending…';
     let r;
     try {
       r = await post(file, ui);
     } catch (e) {
-      return fail(ui, file, 'Could not reach the computer. Is Photo Drop open, and is this phone on the same Wi-Fi?');
+      if (++net > NET_TRIES) {
+        return fail(job, (await readable(file)) ? 'Could not reach the computer. Is Photo Drop open, and is this phone on the same Wi-Fi?'
+                                                : 'The phone no longer has this file. Pick it again.');
+      }
+      ui.fill.style.width = '0';
+      await sleep(Math.min(15000, 1000 * 2 ** net));
+      continue;
     }
-    if (r.status === 503 && n < 8) { await new Promise(res => setTimeout(res, 2000)); continue; }
+    if (r.status === 503 && ++busy <= BUSY_TRIES) { await sleep(2000); continue; }
+    if (r.status === 400 && /cut short/.test(r.text) && ++net <= NET_TRIES) { await sleep(2000); continue; }
     if (r.status === 200) {
+      job.state = 'ok';
+      release(job);
       ui.msg.textContent = '✓ Saved ' + (r.text.split(' ')[1] || '');
       ui.msg.className = 'msg ok';
-      ui.bar.remove();
+      ui.bar.style.display = 'none';
       return;
     }
-    if (r.status === 404) return fail(ui, file, 'This link no longer works. Scan the new QR code on the computer.');
-    return fail(ui, file, r.text || ('Error ' + r.status));
+    if (r.status === 404) return fail(job, 'This link no longer works. Scan the new QR code on the computer.');
+    return fail(job, r.text || ('Error ' + r.status));
   }
 }
 
-for (const id of ['cam', 'gal']) {
-  const input = document.getElementById(id);
+async function pump() {
+  showStatus();
+  if (running) return;
+  running = true;
+  try {
+    for (let job; (job = jobs.find(j => j.state === 'wait')); ) {
+      job.state = 'busy';
+      showStatus();
+      showThumb(job, true);
+      try { await send(job); } catch (e) { fail(job, 'Something went wrong: ' + e.message); }
+      showThumb(job, false);
+      showStatus();
+      trimRows();
+    }
+  } finally {
+    running = false;
+    showStatus();
+  }
+}
+
+function release(job) {
+  // Let go of a sent file, and of its pick once every file in that pick is saved,
+  // so the phone can free its temporary copies.
+  const p = job.picker;
+  job.file = null;
+  if (p && jobs.every(j => j.picker !== p || j.state === 'ok')) {
+    const i = pickers.indexOf(p);
+    if (i >= 0) pickers.splice(i, 1);
+    for (const j of jobs) if (j.picker === p) j.picker = null;
+  }
+}
+
+retryAll.onclick =() => { for (const j of jobs) if (j.state === 'bad') requeue(j); };
+
+function watch(input) {
   input.addEventListener('change', () => {
-    const files = Array.from(input.files);
-    input.value = '';
-    for (const f of files) queue = queue.then(() => send(f));
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    // Give the next pick a brand-new input. Clearing or reusing this one lets iOS
+    // throw away the files of this pick while they are still waiting to be sent.
+    const fresh = input.cloneNode();
+    watch(fresh);
+    input.replaceWith(fresh);
+    pickers.push(input);
+    for (const f of files) jobs.push({ file: f, state: 'wait', ui: addRow(f), picker: input });
+    pump();
   });
 }
+document.querySelectorAll('input[type=file]').forEach(watch);
 </script>
 </body>
 </html>

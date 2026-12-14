@@ -19,11 +19,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 
 HERE = Path(__file__).resolve().parent
 # Inside a PyInstaller build the page is unpacked next to the code in sys._MEIPASS.
@@ -36,6 +37,7 @@ IDLE_TIMEOUT = 20                 # seconds a connection may sit silent
 DRAIN_LIMIT = 8 * 1024 * 1024     # read and discard a refused body up to this size first
 BAD_KEY_LIMIT = 20                # wrong-key requests from one address ...
 BAD_KEY_WINDOW = 600              # ... within this many seconds -> that address is refused
+SAVED_IDS_KEPT = 5000             # upload ids remembered, so a resend is not saved twice
 ALLOWED = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".avif", ".webp", ".gif", ".bmp",
            ".tif", ".tiff", ".dng", ".jxl",
            ".mp4", ".m4v", ".mov", ".3gp", ".3g2", ".webm", ".mkv", ".avi"}
@@ -307,10 +309,20 @@ class Handler(BaseHTTPRequestHandler):
             if not looks_like_media(ext, bytes(buf[:16])):
                 log("%s refused %s%s: content is not a photo or video" % (self.client_address[0], stem, ext))
                 return self.send(415, "that file is not a photo or video")
+            # The page sends one id for every try of a file. A resend after a lost reply
+            # gets the first save's answer instead of a second copy.
+            uid = q.get("id", [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", uid):
+                uid = ""
+            prev = self.server.saved_as(uid)
+            if prev:
+                log("%s resend of %s, already saved" % (self.client_address[0], prev[0]))
+                return self.send(200, "saved %s %d" % prev)
             try:
                 final = save_bytes(self.server.dest, stem, ext, buf)
             except OSError as e:
                 return self.send(500, "could not save: %s" % (e.strerror or e))
+            self.server.remember(uid, final.name, len(buf))
         finally:
             self.server.uploads.release()
         size = final.stat().st_size
@@ -334,6 +346,7 @@ class PhotoDropServer(ThreadingHTTPServer):
         self.paused = False
         self.uploads = threading.BoundedSemaphore(MAX_PARALLEL_UPLOADS)
         self._strikes = {}
+        self._saved = OrderedDict()       # upload id -> (file name, size), newest last
         self._lock = threading.Lock()
         self._conns = 0
 
@@ -364,6 +377,20 @@ class PhotoDropServer(ThreadingHTTPServer):
         finally:
             with self._lock:
                 self._conns -= 1
+
+    def saved_as(self, uid):
+        if not uid:
+            return None
+        with self._lock:
+            return self._saved.get(uid)
+
+    def remember(self, uid, name, size):
+        if not uid:
+            return
+        with self._lock:
+            self._saved[uid] = (name, size)
+            while len(self._saved) > SAVED_IDS_KEPT:
+                self._saved.popitem(last=False)
 
     def strike(self, ip):
         now = time.time()
@@ -441,6 +468,10 @@ def selftest():
         except urllib.error.HTTPError as e:
             assert e.code == 415, e.code
         assert len(list(Path(tmp).iterdir())) == 1, "a refused file was written"
+        for _ in range(2):           # the same upload id twice = one file (a resend after a lost reply)
+            again = urllib.request.Request(base + "upload?name=twice.jpg&id=selftest-1-50004", data=data, method="POST")
+            assert urllib.request.urlopen(again, timeout=10).read().decode().startswith("saved ")
+        assert len(list(Path(tmp).iterdir())) == 2, "a resend was saved twice"
         try:
             urllib.request.urlopen(base.replace(key, "wrongkey"), timeout=10)
             raise AssertionError("wrong key was accepted")
